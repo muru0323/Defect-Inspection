@@ -219,8 +219,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-   data/
-   weights/
-   outputs/
-   *.pth
-   *.pt
+# 競賽資料、權重與輸出
+data/
+weights/
+outputs/
+*.pth
+*.pt
