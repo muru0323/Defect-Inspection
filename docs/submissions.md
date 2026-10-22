@@ -9,14 +9,16 @@
 - 當天傳了實驗版本，要留 1 次額度把最佳版本重傳一次蓋回去。
 - 11/30 起，每次上傳前兩人先確認版本。
 
-## 官方計分（10/13 由 #2 的排行榜數字驗證）
+## 官方計分（10/13 由 #2 的排行榜數字驗證，10/22 由 #3 再次確認）
 
 - **總分 = 0.7 × F1_TIoU + 0.3 × F1_TEXT**
   - #2：0.7 × 0.51236 + 0.3 × 0.99401 = 0.65686，與排行榜總分一致。
+  - #3：0.7 × 0.54120 + 0.3 × 1.0 = 0.67884，與排行榜總分一致。
 - **F1_TIoU = 三個類別分數的平均（macro）**：(TIoU_crack + TIoU_hotspot + TIoU_solar_panel) ÷ 3
   - #2：(0.88631 + 0.01414 + 0.63664) ÷ 3 = 0.51236，與排行榜一致。
+  - #3：(0.92301 + 0.01300 + 0.68758) ÷ 3 = 0.54120，與排行榜一致。
   - 每個類別各佔定位分數的三分之一，約等於總分的 23%。
-- **F1_TEXT 看起來只對配對成功的異常取平均**：#2 熱斑幾乎沒配對到，文字分數仍有 0.994。
+- **F1_TEXT 看起來只對配對成功的異常取平均**：熱斑幾乎沒配對到，文字分數仍有 0.994～1.0。
 
 ## 目前狀態
 
@@ -24,8 +26,8 @@
 
 | 項目 | 內容 |
 |---|---|
-| 目前最佳版本 | #2 |
-| Leaderboard 上現在是哪一版 | #2 |
+| 目前最佳版本 | #3 |
+| Leaderboard 上現在是哪一版 | #3 |
 | 兩者是否一致 | 是 |
 
 ## 紀錄
@@ -35,7 +37,8 @@
 | 編號 | 日期 | 當日第幾次 | commit | 權重檔 | 提交檔 | 本地定位 | 本地文字 | 本地總分 | Public 分數 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | #1 | 10/13 | 1 | — | — | `empty_submission.json` | — | — | — | 0 | 格式測試（空白範本），系統接受，確認本地版 test_images.csv 的路徑格式正確 |
-| #2 | 10/13 | 2 | `（填 commit）` | EO：`runs/segment/runs/eo_baseline/weights/best.pt`<br>IR：`runs/segment/runs/ir_baseline/weights/best.pt` | `outputs/submission.json` | 0.924 | — | — | **0.6569**（排名 28/78） | YOLO11s-seg baseline：EO imgsz 1280、IR imgsz 640、50 epoch；門檻 solar_panel 0.3、crack 0.25、hotspot 0.25；根因用四組代表句。<br>Public 細項：F1_TIoU 0.5124、F1_TEXT 0.9940、crack 0.8863、hotspot 0.0141、solar_panel 0.6366。<br>測試集預測的模組數約為預期兩倍、裂痕約為四分之一，熱斑幾乎全錯，待查。 |
+| #2 | 10/13 | 2 | `（填 commit）` | EO：`runs/segment/runs/eo_baseline/weights/best.pt`<br>IR：`runs/segment/runs/ir_baseline/weights/best.pt` | `outputs/submission.json` | 0.924 | — | — | **0.6569**（排名 28/78） | YOLO11s-seg baseline：EO imgsz 1280、IR imgsz 640、50 epoch；門檻 solar_panel 0.3、crack 0.25、hotspot 0.25；根因用四組代表句。<br>Public 細項：F1_TIoU 0.5124、F1_TEXT 0.9940、crack 0.8863、hotspot 0.0141、solar_panel 0.6366。<br>測試集預測的模組數約為預期兩倍、裂痕約為四分之一，熱斑幾乎全錯。<br>重現時 `make_submission_file.py` 要加 `--no-dedupe`。 |
+| #3 | 10/22 | 1 | `（填 commit）` | 同 #2 | `outputs/submission_dedupe.json` | — | — | — | **0.6788**（排名 60/110） | 同 #2，只加上去除重複框（same-iou 0.5、cross-iou 0.5、contain 0.8）。<br>丟掉同類別重疊 5,169、大框包小框 3,366、不同類別重疊 88 個框；正常模組 74,423 → 65,872、裂痕 61 → 56、熱斑 193 → 126。<br>Public 細項：F1_TIoU 0.5412、F1_TEXT 1.0、crack 0.9230、hotspot 0.0130、solar_panel 0.6876。<br>和 #2 相比：總分 +0.022；solar_panel +0.051、crack +0.037、hotspot −0.001。去重有效，之後固定開啟。<br>驗證集不可信（見下方對照），本地分數未計算。 |
 
 ## 填寫說明
 
@@ -48,6 +51,9 @@
 
 選最終版本時以本地分數為主。如果某次提交本地分數上升、Public 分數卻下降（或相反），在下面記一筆，累積多了要回頭檢查驗證集的切法。
 
-| 編號 | 本地 | Public | 差距最大的地方 | 可能原因 |
+**目前結論（10/14 診斷）：`splits/split_v1.json` 的驗證集不能反映測試集，暫時以 Public 分數判斷好壞，等 A 重切驗證集。**
+
+| 編號 | 本地 | Public | 差距最大的地方 | 原因 |
 |---|---|---|---|---|
-| #2 | 定位 0.924（crack 0.978、hotspot 0.893、solar_panel 0.901） | 定位 0.512（crack 0.886、hotspot 0.014、solar_panel 0.637） | 熱斑 0.893 → 0.014；正常模組 0.901 → 0.637 | 待查：測試集 IR 影像可能和訓練不同（解析度、拍攝方式），或驗證集和訓練集太像導致本地分數虛高。用 `src/eval/compare_val_test.py` 診斷。 |
+| #2 | 定位 0.924（crack 0.978、hotspot 0.893、solar_panel 0.901） | 定位 0.512（crack 0.886、hotspot 0.014、solar_panel 0.637） | 熱斑 0.893 → 0.014；正常模組 0.901 → 0.637 | `compare_val_test.py` 診斷結果：<br>1. **驗證集和訓練集太像**：驗證集每張預測的模組數和標準答案只差 0.02（EO 27.36 對 27.34），信心中位數都在 0.94 以上。<br>2. **測試集是另一批影像**：解析度相同，但每張預測的模組數 EO 53、IR 60（驗證集約 27、24），IR 模組面積較小；IR 正常模組信心中位數只有 0.27、熱斑 0.11。<br>3. **test_011 畫圖觀察**：同一片模組被重複框；整片發亮的黃色模組都被標成 solar_panel，可能就是漏掉的熱斑。 |
+| #3 | 未計算 | 定位 0.541（crack 0.923、hotspot 0.013、solar_panel 0.688） | — | 只改後處理，驗證集不可信，直接以 Public 判斷。 |
