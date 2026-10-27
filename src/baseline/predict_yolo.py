@@ -12,8 +12,19 @@
         --eo-weights runs/eo_baseline/weights/best.pt --ir-weights runs/ir_baseline/weights/best.pt ^
         --out outputs/pred_test_baseline.json
 
+    # 測試集，偽彩色 IR 先轉灰階
+    python src/baseline/predict_yolo.py --set test --ir-gray ^
+        --eo-weights runs/eo_baseline/weights/best.pt --ir-weights runs/ir_baseline/weights/best.pt ^
+        --out outputs/pred_test_irgray.json
+
 信心門檻故意設很低（預設 0.05），讓後處理再決定要留哪些。
 多邊形會簡化到 100 個頂點以內（提交上限）。
+
+--ir-gray：把偽彩色的 IR 影像轉成灰階再推論（預設關閉，#2～#5 都是關閉的結果）。
+    訓練集 IR 全是灰階，但測試集 IR 有 200/696 張是偽彩色（見 docs/experiments.md 10/24）。
+    判斷方式：三個通道的平均差異 > COLOR_DIFF_THR 就視為彩色；灰階影像不受影響。
+    轉換方式：OpenCV 的亮度公式（BGR2GRAY），偽彩色色板越熱越亮，所以大致保留冷熱順序。
+    原始影像不會被修改，只在記憶體裡轉換。
 """
 import argparse
 import json
@@ -25,6 +36,20 @@ import numpy as np
 
 MODALITIES = ("EO", "IR")
 MAX_VERTICES = 100
+COLOR_DIFF_THR = 5.0  # 灰階影像約為 0；偽彩色影像遠大於此
+
+
+def is_pseudo_color(img):
+    """img 為 OpenCV 讀進來的 BGR 影像。三個通道差異大就是彩色。"""
+    a = img.astype(np.int16)
+    diff = (np.abs(a[..., 0] - a[..., 1]) + np.abs(a[..., 1] - a[..., 2])).mean()
+    return diff > COLOR_DIFF_THR
+
+
+def to_gray_bgr(img):
+    """轉灰階後再疊回三個通道，和訓練用的灰階影像格式一致。"""
+    g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    return cv2.cvtColor(g, cv2.COLOR_GRAY2BGR)
 
 
 def load_val_scenes(path):
@@ -62,6 +87,7 @@ def main():
     ap.add_argument("--imgsz-ir", type=int, default=640)
     ap.add_argument("--conf", type=float, default=0.05)
     ap.add_argument("--device", default=None, help="例如 0；不填由 YOLO 自動選")
+    ap.add_argument("--ir-gray", action="store_true", help="偽彩色的 IR 影像先轉灰階再推論")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -88,9 +114,18 @@ def main():
         print("{}：推論 {} 張（imgsz={}，權重 {}）".format(mod, len(paths), imgsz, weights))
 
         n_obj = 0
+        converted = []
         for idx, path in enumerate(paths, 1):
+            source = path  # 預設直接給路徑，和 #2～#5 的做法完全相同
+            if mod == "IR" and args.ir_gray:
+                img = cv2.imread(path)
+                if img is None:
+                    sys.exit("讀不到影像：{}".format(path))
+                if is_pseudo_color(img):
+                    source = to_gray_bgr(img)
+                    converted.append(os.path.basename(path))
             # 一張一張推論，避免整批影像同時塞進顯示卡造成記憶體不足
-            r = model.predict(source=path, imgsz=imgsz, conf=args.conf, retina_masks=True,
+            r = model.predict(source=source, imgsz=imgsz, conf=args.conf, retina_masks=True,
                               max_det=500, batch=1, verbose=False, device=args.device)[0]
             if idx % 50 == 0 or idx == len(paths):
                 print("  {}/{}".format(idx, len(paths)))
@@ -107,6 +142,8 @@ def main():
             out[key] = objs
             n_obj += len(objs)
         print("  {} 個物件".format(n_obj))
+        if mod == "IR" and args.ir_gray:
+            print("  偽彩色轉灰階：{} 張（例如 {}）".format(len(converted), converted[:5]))
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
