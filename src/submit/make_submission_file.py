@@ -8,7 +8,8 @@
     - 同類別：IoU ≥ --same-iou（預設 0.5）
     - 不同類別（同一片模組被標成兩個類別）：IoU ≥ --cross-iou（預設 0.5）
     - 任何類別：重疊面積佔較小框的比例 ≥ --contain（預設 0.8），處理大框裡疊小框的情況
-    --anomaly-priority：不同類別重疊時，優先保留異常（crack、hotspot），而不是信心較高的那個
+    --priority hotspot：不同類別重疊時，優先保留指定的類別（可填多個，例如 --priority crack hotspot），
+      而不是信心較高的那個。--anomaly-priority 等同 --priority crack hotspot。
 驗證集和測試集都能用：驗證集的輸出可以直接丟進 src/eval/evaluate.py 算分數。
 
 根因文字（第一版）：依「同場景另一個模態有沒有預測到異常」選組別，
@@ -60,10 +61,11 @@ def to_poly(points):
     return p if (not p.is_empty and p.area > 0) else None
 
 
-def dedupe(objs, same_iou, cross_iou, contain, anomaly_priority):
-    """objs 需已依信心分數由高到低排序。回傳 (保留的物件, 丟掉原因的計數)。"""
-    if anomaly_priority:
-        objs = sorted(objs, key=lambda o: (o["label"] in ANOMALY, o.get("score", 0)), reverse=True)
+def dedupe(objs, same_iou, cross_iou, contain, priority=()):
+    """objs 需已依信心分數由高到低排序。回傳 (保留的物件, 丟掉原因的計數)。
+    priority：這些類別先處理，所以和其他類別重疊時會被保留下來。"""
+    if priority:
+        objs = sorted(objs, key=lambda o: (o["label"] in priority, o.get("score", 0)), reverse=True)
     kept, kept_polys, removed = [], [], Counter()
     for o in objs:
         p = to_poly(o["points"])
@@ -117,8 +119,11 @@ def main():
     ap.add_argument("--same-iou", type=float, default=0.5)
     ap.add_argument("--cross-iou", type=float, default=0.5)
     ap.add_argument("--contain", type=float, default=0.8)
-    ap.add_argument("--anomaly-priority", action="store_true")
+    ap.add_argument("--priority", nargs="*", default=[], help="不同類別重疊時優先保留的類別，例如 hotspot")
+    ap.add_argument("--anomaly-priority", action="store_true", help="等同 --priority crack hotspot")
     args = ap.parse_args()
+    if args.anomaly_priority:
+        args.priority = sorted(set(args.priority) | set(ANOMALY))
     if not args.no_dedupe and Polygon is None:
         sys.exit("去除重複框需要 shapely：pip install shapely（或加 --no-dedupe 跳過）")
 
@@ -135,7 +140,7 @@ def main():
         objs = [o for o in objs if o.get("score", 1.0) >= thr.get(o.get("label"), 1.0)]
         objs.sort(key=lambda o: o.get("score", 0), reverse=True)
         if not args.no_dedupe:
-            objs, removed = dedupe(objs, args.same_iou, args.cross_iou, args.contain, args.anomaly_priority)
+            objs, removed = dedupe(objs, args.same_iou, args.cross_iou, args.contain, tuple(args.priority))
             removed_total.update(removed)
         kept[key] = objs[:MAX_OBJECTS_PER_IMAGE]
 
@@ -183,7 +188,7 @@ def main():
         print("去除重複框：關閉")
     else:
         print("去除重複框：same-iou {}、cross-iou {}、contain {}{}；丟掉 {}".format(
-            args.same_iou, args.cross_iou, args.contain, "、異常優先" if args.anomaly_priority else "",
+            args.same_iou, args.cross_iou, args.contain, ("、優先保留 " + "/".join(args.priority)) if args.priority else "",
             dict(removed_total) or 0))
     print("物件：{} → {}（{}）".format(n_in, n_out, dict(by_label)))
     print("根因組別：{}".format(dict(group_count)))
