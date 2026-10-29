@@ -21,7 +21,7 @@
   - #7：(0.92300 + 0.09143 + 0.90985) ÷ 3 = 0.64143，與排行榜一致。
   - 每個類別各佔定位分數的三分之一，約等於總分的 23%。
 - **F1_TEXT 看起來只對配對成功的異常取平均**：熱斑幾乎沒配對到，文字分數仍有 0.994～1.0。
-  - 例外：#10、#11（診斷用，只拿掉部分熱斑）的 F1_TEXT 為 0，原因不明，見紀錄。
+  - 例外：#10、#11（診斷用，只拿掉部分熱斑）的 F1_TEXT 為 0，原因不明；#12 重傳 #9 後回到 1.0，代表問題只出在那兩份診斷檔，正式版本不受影響。
 
 ## 目前狀態
 
@@ -31,7 +31,7 @@
 |---|---|
 | 目前最佳版本 | #9 |
 | Leaderboard 上現在是哪一版 | #12（重傳 #9） |
-| 兩者是否一致 | 是（#12 分數待確認） |
+| 兩者是否一致 | 是 |
 
 ## 紀錄
 
@@ -42,15 +42,15 @@
 | #1 | 10/13 | 1 | — | — | `empty_submission.json` | — | — | — | 0 | 格式測試（空白範本），系統接受，確認本地版 test_images.csv 的路徑格式正確 |
 | #2 | 10/13 | 2 | `1425ab2` | EO：`runs/segment/runs/eo_baseline/weights/best.pt`<br>IR：`runs/segment/runs/ir_baseline/weights/best.pt` | `outputs/submission.json` | 0.924 | — | — | **0.6569**（排名 28/78） | YOLO11s-seg baseline：EO imgsz 1280、IR imgsz 640、50 epoch；門檻 solar_panel 0.3、crack 0.25、hotspot 0.25；根因用四組代表句。<br>Public 細項：F1_TIoU 0.5124、F1_TEXT 0.9940、crack 0.8863、hotspot 0.0141、solar_panel 0.6366。<br>測試集預測的模組數約為預期兩倍、裂痕約為四分之一，熱斑幾乎全錯。<br>重現時 `make_submission_file.py` 要加 `--no-dedupe`。 |
 | #3 | 10/22 | 1 | `5e91cb3` | 同 #2 | `outputs/submission_dedupe.json` | — | — | — | **0.6788**（排名 60/110） | 同 #2，只加上去除重複框（same-iou 0.5、cross-iou 0.5、contain 0.8）。<br>丟掉同類別重疊 5,169、大框包小框 3,366、不同類別重疊 88 個框；正常模組 74,423 → 65,872、裂痕 61 → 56、熱斑 193 → 126。<br>Public 細項：F1_TIoU 0.5412、F1_TEXT 1.0、crack 0.9230、hotspot 0.0130、solar_panel 0.6876。<br>和 #2 相比：總分 +0.022；solar_panel +0.051、crack +0.037、hotspot −0.001。去重有效，之後固定開啟。<br>只改後處理，本地分數未計算。 |
-| #4 | 10/22 | 2 | `5e91cb3` | 同 #2 | `outputs/submission_hot.json` | — | — | — | 0.6712 | 同 #3，熱斑門檻 0.25 → 0.1，並開啟 `--anomaly-priority`。<br>Public 細項：F1_TIoU 0.5303、F1_TEXT 1.0、crack 0.8863、hotspot 0.0169、solar_panel 0.6877。<br>結論：熱斑幾乎沒進步，代表預測位置本身是錯的，後處理救不了；異常優先讓裂痕退回 #2 水準，之後不對裂痕開優先。<br>（10/25 A 查出原因：測試集有 200 張 IR 是偽彩色，見 `docs/experiments.md`。） |
+| #4 | 10/22 | 2 | `5e91cb3` | 同 #2 | `1022_5e91cb3_sub04_hot.json` | — | — | — | 0.6712 | 同 #3，熱斑門檻 0.25 → 0.1，並開啟 `--anomaly-priority`。<br>Public 細項：F1_TIoU 0.5303、F1_TEXT 1.0、crack 0.8863、hotspot 0.0169、solar_panel 0.6877。<br>結論：熱斑幾乎沒進步，代表預測位置本身是錯的，後處理救不了；異常優先讓裂痕退回 #2 水準，之後不對裂痕開優先。<br>（10/25 A 查出原因：測試集有 200 張 IR 是偽彩色，見 `docs/experiments.md`。） |
 | #5 | 10/22 | 3 | `5e91cb3` | 同 #2 | `outputs/submission_dedupe.json` | — | — | — | 0.6788 | 重傳 #3，讓排行榜回到最佳版本。 |
 | #6 | 10/27 | 1 | 預測 `f37ddc3`／提交檔 `d87608c` | 同 #2 | `outputs/submission_irgray.json` | — | — | — | 0.7308 | 換成 A 的預測檔 `1025_f37ddc3_pred_test_irgray.json`（IR 偽彩色轉灰階），後處理同 #3。<br>Public 細項：F1_TIoU 0.6154、F1_TEXT 1.0、crack 0.9230、hotspot 0.0129、solar_panel 0.9102。<br>和 #3 相比：solar_panel +0.222，總分 +0.052。熱斑仍低：去重時熱斑和正常模組重疊，留下了信心較高的正常模組（熱斑 237 → 43）。<br>同一份檔案稍早上傳一次被系統拒絕（顯示不符規定），格式檢查與內容都正常，原因不明；若那次有算進額度，#6、#7 應為當日第 2、3 次。 |
 | #7 | 10/27 | 2 | 預測 `f37ddc3`／提交檔 `d87608c` | 同 #2 | `outputs/submission_irgray_hot.json` | — | — | — | **0.7490**（排名 51/126） | 同 #6，加上 `--priority hotspot`（不同類別重疊時優先保留熱斑），熱斑保留 234 個。<br>Public 細項：F1_TIoU 0.6414、F1_TEXT 1.0、crack 0.9230、hotspot 0.0914、solar_panel 0.9099。<br>和 #6 相比：hotspot +0.079，總分 +0.018，其他類別幾乎不變。之後固定加 `--priority hotspot`。 |
-| #8 | 10/28 | 1 | 預測 `f37ddc3`／提交檔 `d87608c` | 同 #2 | `outputs/submission_hot040.json` | — | — | — | 0.7469 | 同 #7，熱斑門檻 0.25 → 0.40，熱斑 234 → 181 個。<br>Public 細項：F1_TIoU 0.6384、F1_TEXT 1.0、crack 0.9230、hotspot 0.0823、solar_panel 0.9100。<br>熱斑下降，提高門檻不利。 |
+| #8 | 10/28 | 1 | 預測 `f37ddc3`／提交檔 `d87608c` | 同 #2 | `1028_d87608c_sub08_hot040.json` | — | — | — | 0.7469 | 同 #7，熱斑門檻 0.25 → 0.40，熱斑 234 → 181 個。<br>Public 細項：F1_TIoU 0.6384、F1_TEXT 1.0、crack 0.9230、hotspot 0.0823、solar_panel 0.9100。<br>熱斑下降，提高門檻不利。 |
 | #9 | 10/28 | 2 | 預測 `f37ddc3`／提交檔 `d87608c` | 同 #2 | `1028_d87608c_sub09_hot015.json` | — | — | — | **0.7496**（排名 60/130） | 同 #7，熱斑門檻 0.25 → 0.15，熱斑 234 → 262 個。<br>Public 細項：F1_TIoU 0.6423、F1_TEXT 1.0、crack 0.9230、hotspot 0.0942、solar_panel 0.9098。<br>和 #7 相比：hotspot +0.003，總分 +0.0006。<br>結論：門檻 0.40／0.25／0.15 的熱斑分數為 0.082／0.091／0.094，降低門檻較好，但已接近天花板，之後不再調門檻，熱斑要靠重新訓練 IR。 |
-| #10 | 10/29 | 1 | 同 #9，加上 `filter_hotspot_by_palette.py` | 同 #2 | `outputs/submission_hot_coloronly.json` | — | — | — | 0.4482 | **診斷用**：從 #9 只保留偽彩色 IR 影像的熱斑（約 198 個），灰階影像的熱斑全部拿掉，其他類別不動。<br>Public 細項：F1_TIoU 0.6402、F1_TEXT **0.0**、crack 0.9230、hotspot 0.0879、solar_panel 0.9098。<br>F1_TEXT 變成 0 原因不明：本機檢查根因欄位完整。 |
-| #11 | 10/29 | 2 | 同 #10 | 同 #2 | `outputs/submission_hot_grayonly.json` | — | — | — | 0.4298（排名 98/137） | **診斷用**：從 #9 只保留灰階 IR 影像的熱斑（約 64 個）。<br>Public 細項：F1_TIoU 0.6141、F1_TEXT **0.0**、crack 0.9230、hotspot 0.0094、solar_panel 0.9098。 |
-| #12 | 10/29 | 3 | 同 #9 | 同 #2 | `1028_d87608c_sub09_hot015.json`（同 #9） | — | — | — | **0.7496**（排名 60/130） | 重傳 #9，讓排行榜回到最佳版本。 |
+| #10 | 10/29 | 1 | 預測 `f37ddc3`／提交檔 `d87608c`／過濾 `f50cc00` | 同 #2 | `1029_f50cc00_sub10_hot_coloronly.json` | — | — | — | 0.4482 | **診斷用**：從 #9 只保留偽彩色 IR 影像的熱斑（約 198 個），灰階影像的熱斑全部拿掉，其他類別不動。<br>Public 細項：F1_TIoU 0.6402、F1_TEXT **0.0**、crack 0.9230、hotspot 0.0879、solar_panel 0.9098。<br>F1_TEXT 變成 0 原因不明：本機檢查根因欄位完整。 |
+| #11 | 10/29 | 2 | 同 #10 | 同 #2 | `1029_f50cc00_sub11_hot_grayonly.json` | — | — | — | 0.4298（排名 98/137） | **診斷用**：從 #9 只保留灰階 IR 影像的熱斑（約 64 個）。<br>Public 細項：F1_TIoU 0.6141、F1_TEXT **0.0**、crack 0.9230、hotspot 0.0094、solar_panel 0.9098。 |
+| #12 | 10/29 | 3 | 同 #9 | 同 #2 | `1028_d87608c_sub09_hot015.json`（同 #9） | — | — | — | **0.7496**（排名 60/130） | 重傳 #9，讓排行榜回到最佳版本。分數與 #9 完全相同，F1_TEXT 回到 1.0。 |
 
 ## 填寫說明
 
