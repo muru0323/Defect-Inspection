@@ -17,6 +17,11 @@
         --eo-weights runs/eo_baseline/weights/best.pt --ir-weights runs/ir_baseline/weights/best.pt ^
         --out outputs/pred_test_irgray.json
 
+    # 測試集，偽彩色 IR 轉灰階；灰階 IR 用 1280、偽彩色 IR 用 1600
+    python src/baseline/predict_yolo.py --set test --ir-gray --imgsz-ir 1280 --imgsz-ir-color 1600 ^
+        --eo-weights runs/eo_baseline/weights/best.pt --ir-weights runs/ir_baseline/weights/best.pt ^
+        --out outputs/pred_test_mix.json
+
 信心門檻故意設很低（預設 0.05），讓後處理再決定要留哪些。
 多邊形會簡化到 100 個頂點以內（提交上限）。
 
@@ -25,6 +30,10 @@
     判斷方式：三個通道的平均差異 > COLOR_DIFF_THR 就視為彩色；灰階影像不受影響。
     轉換方式：OpenCV 的亮度公式（BGR2GRAY），偽彩色色板越熱越亮，所以大致保留冷熱順序。
     原始影像不會被修改，只在記憶體裡轉換。
+
+--imgsz-ir-color：偽彩色 IR 改用另一個推論尺寸（預設不設，和 --imgsz-ir 相同）。
+    偽彩色影像是遠拍（每張約 82 片模組，訓練集約 24 片），熱斑是小熱點，放大才看得到；
+    灰階影像是近拍，放太大反而會漏掉模組。見 docs/experiments.md 10/31。
 """
 import argparse
 import json
@@ -88,6 +97,7 @@ def main():
     ap.add_argument("--conf", type=float, default=0.05)
     ap.add_argument("--device", default=None, help="例如 0；不填由 YOLO 自動選")
     ap.add_argument("--ir-gray", action="store_true", help="偽彩色的 IR 影像先轉灰階再推論")
+    ap.add_argument("--imgsz-ir-color", type=int, default=None, help="偽彩色 IR 的推論尺寸（不設就用 --imgsz-ir）")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -115,17 +125,23 @@ def main():
 
         n_obj = 0
         converted = []
+        n_color = 0
         for idx, path in enumerate(paths, 1):
             source = path  # 預設直接給路徑，和 #2～#5 的做法完全相同
-            if mod == "IR" and args.ir_gray:
+            size = imgsz
+            if mod == "IR" and (args.ir_gray or args.imgsz_ir_color):
                 img = cv2.imread(path)
                 if img is None:
                     sys.exit("讀不到影像：{}".format(path))
                 if is_pseudo_color(img):
-                    source = to_gray_bgr(img)
-                    converted.append(os.path.basename(path))
+                    n_color += 1
+                    if args.ir_gray:
+                        source = to_gray_bgr(img)
+                        converted.append(os.path.basename(path))
+                    if args.imgsz_ir_color:
+                        size = args.imgsz_ir_color
             # 一張一張推論，避免整批影像同時塞進顯示卡造成記憶體不足
-            r = model.predict(source=source, imgsz=imgsz, conf=args.conf, retina_masks=True,
+            r = model.predict(source=source, imgsz=size, conf=args.conf, retina_masks=True,
                               max_det=500, batch=1, verbose=False, device=args.device)[0]
             if idx % 50 == 0 or idx == len(paths):
                 print("  {}/{}".format(idx, len(paths)))
@@ -144,6 +160,8 @@ def main():
         print("  {} 個物件".format(n_obj))
         if mod == "IR" and args.ir_gray:
             print("  偽彩色轉灰階：{} 張（例如 {}）".format(len(converted), converted[:5]))
+        if mod == "IR" and args.imgsz_ir_color:
+            print("  偽彩色 {} 張用 imgsz={}，其餘用 imgsz={}".format(n_color, args.imgsz_ir_color, imgsz))
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
