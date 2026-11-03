@@ -133,7 +133,7 @@ A 負責維護。每次實驗或重要發現加一筆：日期、做了什麼、
 
 ## 2026-11-04 實驗：IR 用 1280 重新訓練
 
-**改動**：`imgsz` 640 → 1280；`batch` 16 → 4（共用 GPU 記憶體限制，有效 batch 皆為 64）；`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`。其他同 baseline（yolo11s-seg、50 epoch、seed 0）。權重：`runs/segment/runs/ir_1280_b4/weights/best.pt`。
+**改動**：`imgsz` 640 → 1280；`batch` 16 → 4（共用 GPU 記憶體限制，有效 batch 皆為 64）；`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`。其他同 baseline（yolo11s-seg、50 epoch、seed 0）。權重：雲端 `1104_122a0d2_ir_1280_b4.pt`。
 
 **結果**：訓練正常收斂（50 epoch，約 10 分鐘）。驗證集（IR 都用 1280 推論，#9 的後處理設定）：
 
@@ -166,7 +166,7 @@ A 負責維護。每次實驗或重要發現加一筆：日期、做了什麼、
 
 **下一步**
 1. 請 B 用一次額度提交重新訓練模型的預測（優先順序在 F1_TEXT 驗證之後），確認重新訓練的方向；預期會輸。
-   - 預測檔：`outputs/pred_test_retrain_color1920.json`（雲端檔名為 `1104_<commit>_pred_test_retrain_color1920.json`）
-   - 設定：IR 權重 `runs/segment/runs/ir_1280_b4/weights/best.pt`（雲端為 `1104_<commit>_ir_1280_b4.pt`），`--ir-gray --imgsz-ir 1280 --imgsz-ir-color 1920`；EO 權重同 baseline。
+   - 預測檔：雲端 `1104_122a0d2_pred_test_retrain_color1920.json`
+   - 設定：IR 權重雲端 `1104_122a0d2_ir_1280_b4.pt`，`--ir-gray --imgsz-ir 1280 --imgsz-ir-color 1920`；EO 權重同 baseline（雲端 `1013_1425ab2_eo_baseline.pt`）。
    - 後處理同 #14（`--priority hotspot --thr hotspot=0.15`）。
 2. 之後可試：兩個模型的熱斑集成、TTA、偽彩色影像切塊推論。
