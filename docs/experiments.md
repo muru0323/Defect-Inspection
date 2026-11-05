@@ -170,3 +170,5 @@ A 負責維護。每次實驗或重要發現加一筆：日期、做了什麼、
    - 設定：IR 權重雲端 `1104_122a0d2_ir_1280_b4.pt`，`--ir-gray --imgsz-ir 1280 --imgsz-ir-color 1920`；EO 權重同 baseline（雲端 `1013_1425ab2_eo_baseline.pt`）。
    - 後處理同 #14（`--priority hotspot --thr hotspot=0.15`）。
 2. 之後可試：兩個模型的熱斑集成、TTA、偽彩色影像切塊推論。
+
+**Public 分數**（11/05 B 提交 #17）：F1_TIoU 0.657、hotspot 0.132（#14 為 0.247）、solar_panel 0.916。和預期相同，重新訓練的模型較差；IR 繼續用 baseline 權重 + 1280 推論。F1_TEXT 異常為 0（同 #14）。

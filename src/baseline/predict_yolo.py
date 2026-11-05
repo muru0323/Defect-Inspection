@@ -22,6 +22,11 @@
         --eo-weights runs/eo_baseline/weights/best.pt --ir-weights runs/ir_baseline/weights/best.pt ^
         --out outputs/pred_test_mix.json
 
+    # 測試集，IR 加上左右翻轉 TTA
+    python src/baseline/predict_yolo.py --set test --ir-gray --imgsz-ir 1280 --tta-ir hflip ^
+        --eo-weights runs/eo_baseline/weights/best.pt --ir-weights runs/ir_baseline/weights/best.pt ^
+        --out outputs/pred_test_tta.json
+
 信心門檻故意設很低（預設 0.05），讓後處理再決定要留哪些。
 多邊形會簡化到 100 個頂點以內（提交上限）。
 
@@ -34,6 +39,12 @@
 --imgsz-ir-color：偽彩色 IR 改用另一個推論尺寸（預設不設，和 --imgsz-ir 相同）。
     偽彩色影像是遠拍（每張約 82 片模組，訓練集約 24 片），熱斑是小熱點，放大才看得到；
     灰階影像是近拍，放太大反而會漏掉模組。見 docs/experiments.md 10/31。
+
+--tta-ir：IR 的翻轉 TTA（預設關閉）。例如 --tta-ir hflip、--tta-ir hflip vflip。
+    Ultralytics 8.4 的分割模型不支援 augment=True（只會印警告、改回一般推論），所以自己做：
+    原圖加上每種翻轉各推論一次，把框翻回原座標後全部放在一起輸出。
+    同一片模組會有好幾個框，交給 make_submission_file.py 的去重（保留信心最高的）處理。
+    注意：baseline 訓練時 fliplr=0.5、flipud=0.0，模型看過左右翻轉、沒看過上下翻轉。
 """
 import argparse
 import json
@@ -59,6 +70,30 @@ def to_gray_bgr(img):
     """轉灰階後再疊回三個通道，和訓練用的灰階影像格式一致。"""
     g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     return cv2.cvtColor(g, cv2.COLOR_GRAY2BGR)
+
+
+FLIP_CODES = {"hflip": 1, "vflip": 0}  # cv2.flip 的參數：1＝左右、0＝上下
+
+
+def unflip(pts, mode, w, h):
+    """把翻轉影像上的座標換回原影像座標。輪廓點是像素索引，所以鏡射是 (w - 1) - x。"""
+    if mode == "hflip":
+        return [[round(w - 1 - x, 1), y] for x, y in pts]
+    return [[x, round(h - 1 - y, 1)] for x, y in pts]
+
+
+def to_objs(r, names):
+    """把一次推論的結果轉成預測檔的物件格式。"""
+    objs = []
+    if r.masks is not None and len(r.masks) > 0:
+        cls = r.boxes.cls.cpu().numpy().astype(int)
+        conf = r.boxes.conf.cpu().numpy()
+        for poly, c, s in zip(r.masks.xy, cls, conf):
+            pts = simplify(poly)
+            if pts is None:
+                continue
+            objs.append({"label": names[int(c)], "points": pts, "score": round(float(s), 4)})
+    return objs
 
 
 def load_val_scenes(path):
@@ -98,6 +133,8 @@ def main():
     ap.add_argument("--device", default=None, help="例如 0；不填由 YOLO 自動選")
     ap.add_argument("--ir-gray", action="store_true", help="偽彩色的 IR 影像先轉灰階再推論")
     ap.add_argument("--imgsz-ir-color", type=int, default=None, help="偽彩色 IR 的推論尺寸（不設就用 --imgsz-ir）")
+    ap.add_argument("--tta-ir", nargs="*", choices=sorted(FLIP_CODES), default=[],
+                    help="IR 翻轉 TTA，例如 hflip 或 hflip vflip（預設不做）")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -129,32 +166,36 @@ def main():
         for idx, path in enumerate(paths, 1):
             source = path  # 預設直接給路徑，和 #2～#5 的做法完全相同
             size = imgsz
-            if mod == "IR" and (args.ir_gray or args.imgsz_ir_color):
+            tta = args.tta_ir if mod == "IR" else []
+            img = None
+            if mod == "IR" and (args.ir_gray or args.imgsz_ir_color or tta):
                 img = cv2.imread(path)
                 if img is None:
                     sys.exit("讀不到影像：{}".format(path))
                 if is_pseudo_color(img):
                     n_color += 1
                     if args.ir_gray:
-                        source = to_gray_bgr(img)
+                        img = to_gray_bgr(img)
+                        source = img
                         converted.append(os.path.basename(path))
                     if args.imgsz_ir_color:
                         size = args.imgsz_ir_color
-            # 一張一張推論，避免整批影像同時塞進顯示卡造成記憶體不足
-            r = model.predict(source=source, imgsz=size, conf=args.conf, retina_masks=True,
-                              max_det=500, batch=1, verbose=False, device=args.device)[0]
+
+            def run(src):
+                # 一張一張推論，避免整批影像同時塞進顯示卡造成記憶體不足
+                return model.predict(source=src, imgsz=size, conf=args.conf, retina_masks=True,
+                                     max_det=500, batch=1, verbose=False, device=args.device)[0]
+
+            objs = to_objs(run(source), names)
+            if tta:
+                h, w = img.shape[:2]
+                for mode in tta:
+                    for o in to_objs(run(cv2.flip(img, FLIP_CODES[mode])), names):
+                        o["points"] = unflip(o["points"], mode, w, h)
+                        objs.append(o)
             if idx % 50 == 0 or idx == len(paths):
                 print("  {}/{}".format(idx, len(paths)))
             key = "{}/{}/image/{}".format(sub, mod, os.path.basename(path))
-            objs = []
-            if r.masks is not None and len(r.masks) > 0:
-                cls = r.boxes.cls.cpu().numpy().astype(int)
-                conf = r.boxes.conf.cpu().numpy()
-                for poly, c, s in zip(r.masks.xy, cls, conf):
-                    pts = simplify(poly)
-                    if pts is None:
-                        continue
-                    objs.append({"label": names[int(c)], "points": pts, "score": round(float(s), 4)})
             out[key] = objs
             n_obj += len(objs)
         print("  {} 個物件".format(n_obj))
@@ -162,6 +203,8 @@ def main():
             print("  偽彩色轉灰階：{} 張（例如 {}）".format(len(converted), converted[:5]))
         if mod == "IR" and args.imgsz_ir_color:
             print("  偽彩色 {} 張用 imgsz={}，其餘用 imgsz={}".format(n_color, args.imgsz_ir_color, imgsz))
+        if mod == "IR" and args.tta_ir:
+            print("  翻轉 TTA：{}（每張推論 {} 次，框未去重）".format(" ".join(args.tta_ir), 1 + len(args.tta_ir)))
 
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
