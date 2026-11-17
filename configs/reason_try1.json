@@ -1,0 +1,6 @@
+{
+  "crack_with_hotspot": "模組板結構破裂，電流路徑的完整性受到破壞。",
+  "crack_without_hotspot": "模組表層局部碎裂，損傷範圍有限。",
+  "hotspot_with_crack": "初步研判模組板破裂造成電流傳導異常，局部電阻升高而過熱。",
+  "hotspot_without_crack": "疑為內部隱裂或串聯電阻偏高，導致電流通過時於局部釋出多餘熱能。"
+}

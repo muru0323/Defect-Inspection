@@ -1,0 +1,6 @@
+{
+  "crack_with_hotspot": "破裂發生於模組板本體，已影響其導電完整性。",
+  "crack_without_hotspot": "該處面板結構破裂，導電層一併受損。",
+  "hotspot_with_crack": "判斷模組板破損已破壞原有導電路徑，電阻增加後形成熱點。",
+  "hotspot_without_crack": "疑為內部隱裂或串聯電阻偏高，導致電流通過時於局部釋出多餘熱能。"
+}

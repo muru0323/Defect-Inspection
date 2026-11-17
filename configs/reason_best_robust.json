@@ -1,0 +1,6 @@
+{
+  "crack_with_hotspot": "該處面板結構破裂，導電層一併受損。",
+  "crack_without_hotspot": "該處面板結構破裂，導電層一併受損。",
+  "hotspot_with_crack": "研判為模組內部隱裂或電性異常，使局部電阻上升而產生異常發熱。",
+  "hotspot_without_crack": "研判為模組內部隱裂或電性異常，使局部電阻上升而產生異常發熱。"
+}
