@@ -34,14 +34,14 @@ def read_gray(path):
     return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
 
-def spot_score(gray, points):
+def spot_score(gray, points, erode=0.06):
     """模組內最亮的小點比模組背景亮多少（0～255）。"""
     p = np.asarray(points, np.float32)
     x, y, w, h = cv2.boundingRect(p.astype(np.int32))
     x, y = max(x, 0), max(y, 0)
     m = np.zeros(gray.shape, np.uint8)
     cv2.fillPoly(m, [p.astype(np.int32)], 1)
-    e = max(2, int(round(min(w, h) * 0.06)))  # 往內縮，避開模組邊框
+    e = max(1, int(round(min(w, h) * erode)))  # 往內縮，避開模組邊框
     m = cv2.erode(m, np.ones((2 * e + 1, 2 * e + 1), np.uint8))
     sub = gray[y:y + h, x:x + w].astype(np.float32)
     mm = m[y:y + h, x:x + w].astype(bool)
@@ -75,9 +75,9 @@ def train_check(args):
         gray = read_gray(os.path.join(args.data_root, "train", "IR", "image", stem + ".jpg"))
         for s in ann.get("shapes", []):
             if s.get("label") == "hotspot":
-                hot.append(spot_score(gray, s["points"]))
+                hot.append(spot_score(gray, s["points"], args.erode))
             elif s.get("label") == "solar_panel":
-                norm.append(spot_score(gray, s["points"]))
+                norm.append(spot_score(gray, s["points"], args.erode))
         if n % 200 == 0:
             print("  已處理 {} / {} 張".format(n, len(files)))
     hot, norm = np.array(hot), np.array(norm)
@@ -103,7 +103,7 @@ def apply(args):
         for i, o in enumerate(sub[key]):
             if o["label"] not in ("solar_panel", "hotspot"):
                 continue
-            s = spot_score(gray, o["points"])
+            s = spot_score(gray, o["points"], args.erode)
             rows.append((key, i, o["label"], s))
             if o["label"] == "solar_panel" and s >= args.promote:
                 o["label"] = "hotspot"
@@ -148,6 +148,7 @@ def main():
     ap.add_argument("--only", choices=("color", "gray"), default="color")
     ap.add_argument("--palette", default=os.path.join("outputs", "ir_palette.csv"))
     ap.add_argument("--data-root", default="data")
+    ap.add_argument("--erode", type=float, default=0.06, help="模組邊緣往內縮的比例（預設 0.06；調小可抓到更靠邊的亮點）")
     ap.add_argument("--dump", default=os.path.join("outputs", "spot_scores.csv"))
     args = ap.parse_args()
     if args.train_check:
