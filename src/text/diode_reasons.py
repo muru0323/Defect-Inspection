@@ -13,7 +13,7 @@
     先看分布、不寫檔：
     python src/text/diode_reasons.py --sub outputs/submission_spot70_d40_plus09hot_dd.json --dry
     套用：
-    python src/text/diode_reasons.py --sub outputs/submission_spot70_d40_plus09hot_dd.json --thr 35 --out outputs/submission_xxx_diode.json
+    python src/text/diode_reasons.py --sub outputs/submission_spot70_d40_plus09hot_dd.json --thr-gray 35 --thr-color 999 --out outputs/submission_xxx_diode.json
 """
 import argparse
 import csv
@@ -54,7 +54,9 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--sub", required=True)
-    ap.add_argument("--thr", type=float, default=35)
+    ap.add_argument("--thr", type=float, default=35, help="兩種影像共用的門檻")
+    ap.add_argument("--thr-gray", type=float, help="灰階影像的門檻（不給就用 --thr）")
+    ap.add_argument("--thr-color", type=float, help="偽彩色影像的門檻（不給就用 --thr；給很大的數字等於不套用）")
     ap.add_argument("--sentence", help="指定二極體句子（不給就用訓練集最常見的那句）")
     ap.add_argument("--dry", action="store_true", help="只印分布，不寫檔")
     ap.add_argument("--out")
@@ -103,14 +105,16 @@ def main():
         return
     if not args.out:
         sys.exit("套用時需要 --out")
+    thr = {"gray": args.thr if args.thr_gray is None else args.thr_gray,
+           "color": args.thr if args.thr_color is None else args.thr_color}
     changed = Counter()
     for key, i, t, s in items:
-        if s >= args.thr:
+        if s >= thr.get(t, args.thr):
             sub[key][i]["reason"] = sentence
             changed[t] += 1
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(sub, f, ensure_ascii=False)
-    print("\nstripe ≥ {} 的熱斑換成二極體句子：{}".format(args.thr, "、".join("{} {} 個".format(names.get(t, t), c) for t, c in changed.items()) or "0 個"))
+    print("\n門檻 灰階 {}、偽彩色 {}，換成二極體句子：{}".format(thr["gray"], thr["color"], "、".join("{} {} 個".format(names.get(t, t), c) for t, c in changed.items()) or "0 個"))
     print("使用的句子：{}".format(sentence))
     print("→ {}".format(args.out))
 
