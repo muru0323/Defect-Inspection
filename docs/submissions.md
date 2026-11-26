@@ -32,8 +32,8 @@
 
 | 項目 | 內容 |
 |---|---|
-| 目前最佳版本 | #43（0.8406） |
-| Public 排行榜採計 | 最高分，即 #43 |
+| 目前最佳版本 | #51（0.8410） |
+| Public 排行榜採計 | 最高分，即 #51 |
 | Private（12/01 起） | 尚未開放 |
 
 ## 紀錄
@@ -91,6 +91,9 @@
 | #47 | 11/25 | 1 | `c0fb633` | 同 #22，加上殘差分類器 `outputs/rescls/rescls.pt`（`src/hotcls/res_train.py`） | `1125_c0fb633_sub47_mix50.json`（上傳時檔名 `mix50.json`） | — | — | — | 0.8212（排名 95/304） | 同 #43，但偽彩色的升降改用殘差分類器和 spot2 各半（`src/hotcls/res_apply.py --blend 0.5`），片數和 #43 相同（改成熱斑 617、改回正常 699）。改成熱斑的 617 片只有 311 片和 spot2 相同；改回正常的 699 片有 652 片相同。熱斑共 1,132 個。<br>Public 細項：F1_TIoU 0.7445、F1_TEXT 1.0、crack 0.9230、hotspot 0.3975、solar_panel 0.9131。<br>和 #43 相比：hotspot −0.081。分類器換進來的約 306 片大多是錯的。**殘差分類器到此為止。** |
 | #48 | 11/25 | 2 | `c0fb633` | 同 #22 | `1125_c0fb633_sub48_pc.json`（上傳時檔名 `pc.json`） | — | — | — | 0.7164（排名 145/304） | **探測檔，不是要拿分**：#43 偽彩色影像上的模組全部改成熱斑（`src/eval/probe_allhot.py --only color`），灰階不動。熱斑共 16,482 個。<br>Public 細項：F1_TIoU 0.5948、F1_TEXT 1.0、crack 0.9230、hotspot 0.1092、solar_panel 0.7521。<br>用來推算偽彩色有多少熱斑，見結論「11/25 熱斑在哪裡」。 |
 | #49 | 11/25 | 3 | `c0fb633` | 同 #22 | `1125_c0fb633_sub49_pg.json`（上傳時檔名 `pg.json`） | — | — | — | 0.7601（排名 129/304） | **探測檔，不是要拿分**：#43 灰階影像上的模組全部改成熱斑（`probe_allhot.py --only gray`），偽彩色不動。熱斑共 11,163 個。<br>Public 細項：F1_TIoU 0.6573、F1_TEXT 1.0、crack 0.9230、hotspot 0.1757、solar_panel 0.8732。<br>和 #48 一起推算：**灰階還漏掉約 490 個熱斑，比偽彩色漏得多**。 |
+| #50 | 11/26 | 1 | `bfe2a8a` | 同 #22 | `1126_bfe2a8a_sub50_g150b.json`（上傳時檔名 `g150b.json`） | — | — | — | 0.8313（排名 93/311） | #43 的灰階影像套 spot2，只升不降（`spot2.py --sub outputs/t250_200.json --only gray --promote 150`）：灰階約 577 片正常模組改成熱斑。直接在 #43 上改，二極體句子維持原本 13 個。<br>Public 細項：F1_TIoU 0.7590、F1_TEXT 1.0、crack 0.9230、hotspot 0.4402、solar_panel 0.9137。<br>和 #43 相比：hotspot −0.038。推算加進去的約 13% 是對的，低於讓 hotspot 進步所需的約 24%。 |
+| #51 | 11/26 | 2 | `bfe2a8a` | 同 #22，加上官方 baseline 偵測器（PRB-FPN，`prb/runs/train/pv/weights/best.pt`） | `1126_bfe2a8a_sub51_blg45.json`（上傳時檔名 `blg45.json`） | — | — | — | **0.8410**（排名 89/311） | #43 加上官方 baseline 在灰階上的熱斑（`add_hotspots.py --donor outputs/baseline_sub.json --dedupe --relabel --only gray`）：baseline 灰階熱斑 128 個，和我們重複 39、對到我們的正常模組並改標熱斑 45、沒對到模組不加 44。框維持我們的多邊形，根因用原本的句子。熱斑共 1,177 個。<br>Public 細項：F1_TIoU 0.7729、F1_TEXT 1.0、crack 0.9230、hotspot **0.4802**、solar_panel 0.9155。<br>和 #43 相比：hotspot +0.002、總分 +0.0004。推算加進去的約 29% 是對的。**新的最佳版本（差距很小）。** |
+| #52 | 11/26 | 3 | `bfe2a8a` | 同 #51 | `1126_bfe2a8a_sub52_bg250.json`（上傳時檔名 `bg250.json`） | — | — | — | 0.8405（排名 90/311） | #51 的灰階再套 spot2，只加分數 ≥ 250 的（`spot2.py --only gray --promote 250`）：改成熱斑 72 片；熱斑共 1,249 個。<br>Public 細項：F1_TIoU 0.7721、F1_TEXT 1.0、crack 0.9230、hotspot 0.4779、solar_panel 0.9154。<br>和 #51 相比：hotspot −0.002。分數最高的 72 片也只有約 20% 是對的，**spot2 在灰階上放棄**。 |
 
 **11/13 被平台拒絕的上傳**（顯示「不符規定」，不扣額度；`make_submission.py --check` 全部通過）：
 - `submission_ir1280_plus09hot_gray.json`（#14 只加 #9 灰階的 64 個熱斑），拒絕 3 次（含改檔名）。
@@ -116,7 +119,7 @@
 
 選最終版本時以本地分數為主。如果某次提交本地分數上升、Public 分數卻下降（或相反），在下面記一筆，累積多了要回頭檢查驗證集的切法。
 
-**目前結論（11/25 更新）**：
+**目前結論（11/26 更新）**：
 - 10/14 時本地和 Public 差很多，10/24 A 查出主因是測試集 IR 有 29% 是偽彩色（訓練集全灰階）。
 - 偽彩色轉灰階後（#6、#7），**正常模組和裂痕的本地與 Public 已經接近**（0.90 對 0.91、0.98 對 0.92），這兩類可以參考本地分數。熱斑仍以 Public 判斷。
 - **驗證集切法有問題（11/17）**：資料集補充檔的 `train_groups.csv` 顯示訓練影像來自好幾次連續拍攝，同一組幾乎一樣，而且組別和編號交錯。A 的驗證集和熱斑分類器的驗證集都照編號切，同一組會同時出現在訓練和驗證，**驗證分數都偏高**。之後要改成以 group 為單位切。
@@ -209,15 +212,23 @@
   - **灰階：約一萬片模組裡有 5% 左右是熱斑，我們只標了 120 個**。11/18 灰階套第一版規則（#27）變差後就沒再動過灰階。
   - 灰階補回一半、準確率六成，總分約 +0.02；全部補回約 +0.05。加入的熱斑只要有超過約 24%（目前 hotspot F1 的一半）是對的，hotspot 就會進步。
   - 灰階 spot2 分數分布（`outputs/spot2_gray.csv`，476 張、10,151 片）：目前熱斑中位數 119、正常模組 69；正常模組分數 ≥ 120／150／200／250 的有 1,230／569／201／83 片。
-- **目前的最終流程（#43）**：
+  - 定位分數依重疊程度給部分分數（見「官方計分」），所以上面的「答對」「熱斑數」都是乘上重疊程度的數字，實際個數會多一點（總數約 1,600）。結論不變。
+- **11/26 官方 baseline**（`D:\aicup_pv_baseline`，另用 Python 3.12 的虛擬環境，不放進這個 repo；`prb/` 是 GPL-3.0）：
+  - PRB-FPN（YOLOv7 架構）偵測器、輸入 1280，加上 Qwen2.5-0.5B 產生根因。偽彩色轉灰階的方法（BT.601）、熱斑取代面板的後處理都和我們一樣；框是矩形。
+  - 跑法：`python pipeline.py all --reason-model weights/qwen_reason --train-root D:\Defect-Inspection\data\train --test-root D:\Defect-Inspection\data\test`，再把 `outputs/submission.json` 複製成我們的 `outputs/baseline_sub.json`。約 3 分鐘。
+  - 熱斑 612 個：偽彩色 484、灰階 128（我們 #43：1,012、120）。**baseline 在灰階一樣漏掉很多。**
+  - 它的灰階熱斑對到我們模組的 45 片約 29% 對（#51），小幅進步。
+- **11/26 灰階的熱斑和訓練集長得不一樣**：spot2 在灰階訓練集 AUC 0.999，套在灰階測試集上，加入的 577 片只有約 13% 對（#50），分數最高的 72 片也只有約 20%（#52）。灰階漏掉的約 490 個熱斑，大概不是「模組裡一個亮點」的樣子，要先看圖。
+- **目前的最終流程（#51）**：
   1. `src/hotcls/apply_hotcls.py --thr 0.5 --only color`（分類器，產生 `submission_hotcls_color.json`）
   2. `src/hotcls/spot2.py --promote 250 --demote 200`（偽彩色第二版亮點規則）
   3. `src/submit/add_hotspots.py --dedupe --only gray`（加 #9 灰階上不重複的熱斑）
-  4. `src/text/diode_reasons.py --thr-gray 35 --thr-color 999 --sentence "推測旁路二極體處於導通狀態，造成該電池串電流繞流而發熱。"`
-  5. 用短檔名上傳。
+  4. `src/text/diode_reasons.py --thr-gray 35 --thr-color 999 --sentence "推測旁路二極體處於導通狀態，造成該電池串電流繞流而發熱。"`（到這裡就是 #43 的 `t250_200.json`）
+  5. `src/submit/add_hotspots.py --donor outputs/baseline_sub.json --dedupe --relabel --only gray`（加官方 baseline 的灰階熱斑；baseline 要先另外跑，見上面 11/26）
+  6. 用短檔名上傳。
 - **下一步**：
-  1. B：灰階影像套 spot2，只升不降（`spot2.py --only gray --promote 150`），再依結果往 120 或 200 調。
-  2. A：從乾淨的 `git clone` 照最終流程重現一次，確認和 `t250_200.json` 完全相同（12/1 Private 前一定要做）。
+  1. B：把灰階影像畫出來看，找出漏掉的熱斑長什麼樣子。
+  2. A：從乾淨的 `git clone` 照最終流程重現一次（含官方 baseline），確認和 `blg45.json` 完全相同（12/1 Private 前一定要做）。
 
 | 編號 | 本地 | Public | 差距最大的地方 | 原因 |
 |---|---|---|---|---|
