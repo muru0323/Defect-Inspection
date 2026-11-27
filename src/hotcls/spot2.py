@@ -17,6 +17,13 @@
 1) 訓練集檢查（灰階）：python src/hotcls/spot2.py --train-check
 2) 套用：python src/hotcls/spot2.py --sub outputs/submission_hotcls_color.json --promote 120 --demote 60 --out outputs/submission_s2.json
    只處理偽彩色影像（--only color，預設）。第一次先加 --dry 看分數分布，不寫檔。
+
+11/28 灰階用的兩個選項（預設關閉，偽彩色的結果不變）：
+- --jbox-mask K：典型模組本來就特別亮的位置（接線盒），比較時不看。
+  典型模組減掉自己的平滑版本，超過最大值 K 倍的像素（再往外擴 2 像素，連上下、左右翻轉的位置一起）當遮罩。
+  11/27 看圖：spot2 在灰階多標的熱斑，錯的大多是接線盒比旁邊模組亮一點。
+- --min-template N：模組數到 N 片就用典型模組（預設 6）。灰階近拍常常只有 3～4 片，
+  不到 6 片時會退回「和自己的平滑版本比」，接線盒、反光都會變成亮點。
 """
 import argparse
 import csv
@@ -53,7 +60,16 @@ def remove_plane(a):
     return a - (A @ coef).reshape(h, w)
 
 
-def image_scores(inten, polys):
+def jbox_mask(template, k):
+    tz = template - cv2.GaussianBlur(template, (0, 0), 3)
+    if tz.max() <= 0:
+        return np.zeros(template.shape, bool)
+    m = (tz > k * tz.max()).astype(np.uint8)
+    m = m | m[::-1, :] | m[:, ::-1] | m[::-1, ::-1]  # 模組上下、左右裝反時接線盒會在另一端
+    return cv2.dilate(m, np.ones((5, 5), np.uint8)) > 0
+
+
+def image_scores(inten, polys, mask_k=0.0, min_template=6):
     """回傳每片模組的亮點分數（和 polys 同順序）。"""
     if not polys:
         return []
@@ -70,10 +86,11 @@ def image_scores(inten, polys):
         c = cv2.resize(inten[y0:y1, x0:x1], (cw, ch), interpolation=cv2.INTER_AREA)
         crops.append(remove_plane(c))
     valid = [c for c in crops if c is not None]
-    if len(valid) >= 6:
+    if len(valid) >= min_template:
         template = np.median(np.stack(valid), axis=0)
     else:
         template = None
+    mask = jbox_mask(template, mask_k) if (template is not None and mask_k > 0) else None
     out = []
     for c in crops:
         if c is None:
@@ -84,6 +101,8 @@ def image_scores(inten, polys):
         else:  # 模組太少，退回和自己的平滑背景比
             r = c - cv2.GaussianBlur(c, (0, 0), 4)
         r = cv2.GaussianBlur(r, (3, 3), 0)
+        if mask is not None:
+            r = np.where(mask, 0.0, r)
         r = r[1:-1, 1:-1]  # 只去掉最外圈 1 像素
         out.append(float(r.max()))
     return out
@@ -129,7 +148,7 @@ def apply(args):
     for n, key in enumerate(keys, 1):
         idx = [i for i, o in enumerate(sub[key]) if o["label"] in ("solar_panel", "hotspot")]
         inten = read_intensity(os.path.join(args.data_root, key), args.only == "color")
-        scores = image_scores(inten, [sub[key][i]["points"] for i in idx])
+        scores = image_scores(inten, [sub[key][i]["points"] for i in idx], args.jbox_mask, args.min_template)
         name = os.path.basename(key)
         for i, s in zip(idx, scores):
             o = sub[key][i]
@@ -182,6 +201,8 @@ def main():
     ap.add_argument("--palette", default=os.path.join("outputs", "ir_palette.csv"))
     ap.add_argument("--data-root", default="data")
     ap.add_argument("--dump", default=os.path.join("outputs", "spot2_scores.csv"))
+    ap.add_argument("--jbox-mask", type=float, default=0.0, help="接線盒遮罩門檻，例如 0.4；0 = 不用（預設）")
+    ap.add_argument("--min-template", type=int, default=6, help="模組數到幾片就用典型模組（預設 6）")
     args = ap.parse_args()
     if args.train_check:
         train_check(args)
