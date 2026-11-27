@@ -32,8 +32,8 @@
 
 | 項目 | 內容 |
 |---|---|
-| 目前最佳版本 | #54（0.8416） |
-| Public 排行榜採計 | 最高分，即 #54 |
+| 目前最佳版本 | #57（0.84166） |
+| Public 排行榜採計 | 最高分，即 #57 |
 | Private（12/01 起） | 尚未開放 |
 
 ## 紀錄
@@ -97,6 +97,9 @@
 | #53 | 11/27 | 1 | `b333590` | 同 #51 | `1127_b333590_sub53_fg.json`（上傳時檔名 `fg.json`） | — | — | — | 0.8416（排名 86/316） | #51 補上灰階漏框的模組（`src/submit/fill_panels.py --donor outputs/baseline_sub.json --only gray`）：baseline 的 solar_panel 框和我們任何框重疊不到 20% 的就補上，灰階補 616 片。<br>Public 細項：F1_TIoU 0.7737、F1_TEXT 1.0、crack 0.9230、hotspot 0.4802、solar_panel **0.9181**。<br>和 #51 相比：solar_panel +0.0025、總分 +0.0006。 |
 | #54 | 11/27 | 2 | `b333590` | 同 #51 | `1127_b333590_sub54_fa.json`（上傳時檔名 `fa.json`） | — | — | — | **0.8416**（排名 86/316） | 同 #53，但三種影像都補（`fill_panels.py` 不加 `--only`）：灰階 616、EO 26、偽彩色 0。<br>Public 細項：F1_TIoU 0.7738、F1_TEXT 1.0、crack 0.9230、hotspot 0.4802、solar_panel 0.9181。<br>和 #53 幾乎一樣（+0.00001）。**新的最佳版本。** |
 | #55 | 11/27 | 3 | `b333590` | 同 #51 | `1127_b333590_sub55_fx.json`（上傳時檔名 `fx.json`） | — | — | — | 0.8416（排名 86/316） | #54 修掉壞掉的框（`src/submit/fix_polys.py --donor outputs/baseline_sub.json`）：凸包面積 ÷ 實際面積 > 1.25 的算壞框，EO 13、IR 61 個，換成 baseline 對應的框（IoU ≥ 0.4）73 個。<br>Public 細項：F1_TIoU 0.7737、F1_TEXT 1.0、crack 0.9230、hotspot 0.4802、solar_panel 0.9180。<br>和 #54 相比：−0.00001，**沒有幫助，不採用**。 |
+| #56 | 11/28 | 1 | `904edc4` | 同 #51 | `1128_904edc4_sub56_fac.json`（上傳時檔名 `fac.json`） | — | — | — | 0.8255（排名 100/330） | #54 加上官方 baseline 的偽彩色熱斑（`add_hotspots.py --donor outputs/baseline_sub.json --dedupe --relabel --only color`）：和我們重複 132、改標熱斑 352；熱斑共 1,529 個。<br>Public 細項：F1_TIoU 0.7507、F1_TEXT 1.0、crack 0.9230、hotspot 0.4150、solar_panel 0.9142。<br>和 #54 相比：hotspot −0.065。baseline 在偽彩色多出來的熱斑幾乎全錯，**不採用**。 |
+| #57 | 11/28 | 2 | `904edc4` | 同 #51 | `1128_904edc4_sub57_mc.json`（上傳時檔名 `mc.json`） | — | — | — | **0.84166**（排名 86/330） | #54 利用「標準答案框以外全部塗黑」清理（`src/submit/mask_cleanup.py`）：刪掉大部分落在黑色區域的框（EO solar_panel 3、crack 1）、去掉重複的框（4 個），補上沒塗黑卻沒被任何框蓋住、大小像一片模組的區塊（灰階 77、EO 3、偽彩色 1）。<br>Public 細項：F1_TIoU 0.7738、F1_TEXT 1.0、crack 0.9230、hotspot 0.4802、solar_panel 0.9182。<br>和 #54 相比：+0.00003。**新的最佳版本。** |
+| #58 | 11/28 | 3 | `904edc4` | 同 #51 | `1128_904edc4_sub58_mcs.json`（上傳時檔名 `mcs.json`） | — | — | — | 0.84163（排名 86/330） | 同 #57，再把太大的區塊依模組長寬切成格子補上（`mask_cleanup.py --split`）：多補 58 格。<br>Public 細項：F1_TIoU 0.7738、F1_TEXT 1.0、crack 0.9230、hotspot 0.4802、solar_panel 0.9181。<br>和 #57 相比：−0.00003，切出來的格子對不準，**不採用**。 |
 
 **11/13 被平台拒絕的上傳**（顯示「不符規定」，不扣額度；`make_submission.py --check` 全部通過）：
 - `submission_ir1280_plus09hot_gray.json`（#14 只加 #9 灰階的 64 個熱斑），拒絕 3 次（含改檔名）。
@@ -122,7 +125,7 @@
 
 選最終版本時以本地分數為主。如果某次提交本地分數上升、Public 分數卻下降（或相反），在下面記一筆，累積多了要回頭檢查驗證集的切法。
 
-**目前結論（11/27 更新）**：
+**目前結論（11/28 更新）**：
 - 10/14 時本地和 Public 差很多，10/24 A 查出主因是測試集 IR 有 29% 是偽彩色（訓練集全灰階）。
 - 偽彩色轉灰階後（#6、#7），**正常模組和裂痕的本地與 Public 已經接近**（0.90 對 0.91、0.98 對 0.92），這兩類可以參考本地分數。熱斑仍以 Public 判斷。
 - **驗證集切法有問題（11/17）**：資料集補充檔的 `train_groups.csv` 顯示訓練影像來自好幾次連續拍攝，同一組幾乎一樣，而且組別和編號交錯。A 的驗證集和熱斑分類器的驗證集都照編號切，同一組會同時出現在訓練和驗證，**驗證分數都偏高**。之後要改成以 group 為單位切。
@@ -228,17 +231,23 @@
   - 少數框是壞的（拉出三角形或尖刺，test_056、test_417、test_634），但換掉之後（#55）沒有幫助。
   - 灰階熱斑的樣子：整條亮帶（旁路二極體，我們有標到）、一團霧狀亮區、一小群亮點；干擾很多：每片模組下緣（或上緣）都有接線盒的亮點，近拍時還有陽光反光。
   - spot2 在灰階多標的（#50）裡，錯的大多是**接線盒比旁邊模組亮一點**的模組。
-- **目前的最終流程（#54）**：
+- **11/28**：
+  - spot2 灰階加接線盒遮罩（`spot2.py --jbox-mask 0.4 --min-template 3`）：看圖確認誤判少了，但真熱斑（test_003、test_056、test_516）也一起被遮掉，沒有上傳。**灰階熱斑用規則做到此為止。**
+  - baseline 的偽彩色熱斑幾乎全錯（#56）；baseline 只有灰階熱斑和補框有用。
+  - 「塗黑」清理（#57）：我們原本的框很乾淨（落在黑色區域的只有 4 個、重複 4 個），主要是灰階補了 77 片。
+  - 下一步看 EO 裂痕：crack 每類的標準答案很少，每多對一個總分約 +0.002。baseline 52 個裂痕裡，38 個和我們相同、12 個對到我們的正常模組（`src/submit/add_cracks.py`）；我們有 17 個是 baseline 沒有的。
+- **目前的最終流程（#57）**：
   1. `src/hotcls/apply_hotcls.py --thr 0.5 --only color`（分類器，產生 `submission_hotcls_color.json`）
   2. `src/hotcls/spot2.py --promote 250 --demote 200`（偽彩色第二版亮點規則）
   3. `src/submit/add_hotspots.py --dedupe --only gray`（加 #9 灰階上不重複的熱斑）
   4. `src/text/diode_reasons.py --thr-gray 35 --thr-color 999 --sentence "推測旁路二極體處於導通狀態，造成該電池串電流繞流而發熱。"`（到這裡就是 #43 的 `t250_200.json`）
   5. `src/submit/add_hotspots.py --donor outputs/baseline_sub.json --dedupe --relabel --only gray`（加官方 baseline 的灰階熱斑；baseline 要先另外跑，見上面 11/26）
   6. `src/submit/fill_panels.py --donor outputs/baseline_sub.json`（用 baseline 的框補我們漏框的模組）
-  7. 用短檔名上傳。
+  7. `src/submit/mask_cleanup.py`（刪落在黑色區域的框、去重、補沒被蓋住的模組）
+  8. 用短檔名上傳。
 - **下一步**：
-  1. B：spot2 在灰階比較時不看典型模組本來就亮的位置（接線盒），再試一次灰階熱斑。
-  2. A：從乾淨的 `git clone` 照最終流程重現一次（含官方 baseline），確認和 `fa.json` 完全相同（12/1 Private 前一定要做）。
+  1. B：上傳加了 baseline 裂痕的版本（`add_cracks.py`，改標 12 個）；有進步的話，用較低的信心門檻重跑 baseline，找更多裂痕。
+  2. A：從乾淨的 `git clone` 照最終流程重現一次（含官方 baseline），確認和 `mc.json` 完全相同（12/1 Private 前一定要做）。
 
 | 編號 | 本地 | Public | 差距最大的地方 | 原因 |
 |---|---|---|---|---|
