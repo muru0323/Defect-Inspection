@@ -32,8 +32,8 @@
 
 | 項目 | 內容 |
 |---|---|
-| 目前最佳版本 | #63（0.84807） |
-| Public 排行榜採計 | 最高分，即 #63 |
+| 目前最佳版本 | #67（0.84929） |
+| Public 排行榜採計 | 最高分，即 #67 |
 | Private（12/01 起） | 尚未開放 |
 
 ## 紀錄
@@ -106,6 +106,9 @@
 | #62 | 11/30 | 1 | `c37bd4f` | 同 #51 | `1130_c37bd4f_sub62_ce50.json`（上傳時檔名 `ce50.json`） | — | — | — | 0.8449（排名 98/341） | 同 #61，但 EO 和 IR 的裁框門檻分開（`--clip --clip-black-eo 50 --clip-black-ir 15 --clip-min 0.001`）。<br>Public 細項：F1_TIoU 0.7784、F1_TEXT 1.0、crack 0.9362、hotspot 0.4804、solar_panel 0.9187。<br>和 #61 相比：+0.00006。crack 沒變（EO 門檻 30 就到頂了），IR 回到 15 讓 hotspot 回升。 |
 | #63 | 11/30 | 2 | `c37bd4f` | 同 #51 | `1130_c37bd4f_sub63_gw.json`（上傳時檔名 `gw.json`） | — | — | — | **0.8481**（排名 97/341） | #62 再擴框（`mask_cleanup.py --sub outputs/ce50.json --grow 0.03 --no-remove --no-fill --no-dedupe`）：沒塗黑（R+G+B ≥ 60）、也沒被任何框蓋住、又離某個框在「模組邊長 × 3%（至少 2 像素）」以內的像素，分給最近的框，再取凸包；多出來不到原框 1% 的不擴、超過 30% 的保留原框。擴了 EO 16,963、偽彩色 10,922、灰階 5,641 個框。<br>Public 細項：F1_TIoU 0.7830、F1_TEXT 1.0、crack **0.9401**、hotspot **0.4831**、solar_panel **0.9256**。<br>和 #62 相比：**+0.0032**，三類都進步。**我們的框普遍比模組小一點。新的最佳版本。** |
 | #64 | 11/30 | 3 | `c37bd4f` | 同 #51 | `1130_c37bd4f_sub64_gw6.json`（上傳時檔名 `gw6.json`） | — | — | — | 0.8480（排名 97/341） | 同 #63，擴框距離加倍（`--grow 0.06`）：EO 多擴的像素很少（外側碰到塗黑就停），灰階多擴約 27 萬像素。<br>Public 細項：F1_TIoU 0.7829、F1_TEXT 1.0、crack 0.9401、hotspot 0.4829、solar_panel 0.9255。<br>和 #63 相比：−0.00007，**擴框距離 0.03 最好**。 |
+| #65 | 12/01 | 1 | `c37bd4f` | 同 #51 | `1201_c37bd4f_sub65_gwc.json`（上傳時檔名 `gwc.json`） | — | — | — | 0.8481（排名 100/348） | #63 擴完再裁一次（`mask_cleanup.py --sub outputs/gw.json --clip --clip-black-eo 50 --clip-black-ir 15 --clip-min 0.001 --no-remove --no-fill --no-dedupe`）：擴框取凸包時轉角又伸進黑色區域，再裁掉。<br>Public 細項：F1_TIoU 0.7831、F1_TEXT 1.0、crack 0.9405、hotspot 0.4831、solar_panel 0.9256。<br>和 #63 相比：+0.00007（crack +0.0004）。 |
+| #66 | 12/01 | 2 | `c37bd4f` | 同 #51 | `1201_c37bd4f_sub66_gb30.json`（上傳時檔名 `gb30.json`） | — | — | — | 0.8481（排名 100/348） | 同 #63，擴框的黑色門檻 60 → 30（`--grow 0.03 --grow-black 30`）：多擴的像素很少。<br>Public 細項：F1_TIoU 0.7830、F1_TEXT 1.0、crack 0.9401、hotspot 0.4831、solar_panel 0.9256。<br>和 #63 相比：−0.000006，沒有差別。 |
+| #67 | 12/01 | 3 | `c37bd4f` | 同 #51 | `1201_c37bd4f_sub67_gm3.json`（上傳時檔名 `gm3.json`） | — | — | — | **0.8493**（排名 99/348） | 同 #63，多出來的面積只要超過原框 0.3% 就擴（`--grow 0.03 --grow-min 0.003`，原本 1%）：擴框數 EO 16,963 → 30,322、偽彩色 10,922 → 12,836、灰階 5,641 → 8,090。<br>Public 細項：F1_TIoU 0.7847、F1_TEXT 1.0、crack **0.9439**、hotspot **0.4833**、solar_panel **0.9269**。<br>和 #63 相比：**+0.0012**，三類都進步。**新的最佳版本。** |
 
 **11/13 被平台拒絕的上傳**（顯示「不符規定」，不扣額度；`make_submission.py --check` 全部通過）：
 - `submission_ir1280_plus09hot_gray.json`（#14 只加 #9 灰階的 64 個熱斑），拒絕 3 次（含改檔名）。
@@ -131,7 +134,7 @@
 
 選最終版本時以本地分數為主。如果某次提交本地分數上升、Public 分數卻下降（或相反），在下面記一筆，累積多了要回頭檢查驗證集的切法。
 
-**目前結論（11/30 更新）**：
+**目前結論（12/01 更新）**：
 - 10/14 時本地和 Public 差很多，10/24 A 查出主因是測試集 IR 有 29% 是偽彩色（訓練集全灰階）。
 - 偽彩色轉灰階後（#6、#7），**正常模組和裂痕的本地與 Public 已經接近**（0.90 對 0.91、0.98 對 0.92），這兩類可以參考本地分數。熱斑仍以 Public 判斷。
 - **驗證集切法有問題（11/17）**：資料集補充檔的 `train_groups.csv` 顯示訓練影像來自好幾次連續拍攝，同一組幾乎一樣，而且組別和編號交錯。A 的驗證集和熱斑分類器的驗證集都照編號切，同一組會同時出現在訓練和驗證，**驗證分數都偏高**。之後要改成以 group 為單位切。
@@ -247,7 +250,8 @@
   - EO 門檻提高到 50（#62），crack 沒變，EO 在 30 就到頂；IR 用 15 比 30 好。
 - **11/30 擴框（#63）**：沒塗黑、也沒被任何框蓋住、又離某個框很近的像素分給最近的框（兩框之間的縫依距離平分）。+0.0032，三類都進步，**我們的框普遍比模組小一點**。擴框距離 0.06（#64）比 0.03 略差。
   - 裁框 + 擴框合計，11/29～11/30 從 0.8417 進步到 0.8481。
-- **目前的最終流程（#63）**：
+- **12/01 擴框細節**：小幅的擴框也有用（`--grow-min 0.003`，#67，+0.0012）；擴完再裁一次 +0.00007（#65）；外側擴到 R+G+B 30 沒有差別（#66）。
+- **目前的最終流程（#67）**：
   1. `src/hotcls/apply_hotcls.py --thr 0.5 --only color`（分類器，產生 `submission_hotcls_color.json`）
   2. `src/hotcls/spot2.py --promote 250 --demote 200`（偽彩色第二版亮點規則）
   3. `src/submit/add_hotspots.py --dedupe --only gray`（加 #9 灰階上不重複的熱斑）
@@ -256,12 +260,12 @@
   6. `src/submit/fill_panels.py --donor outputs/baseline_sub.json`（用 baseline 的框補我們漏框的模組）
   7. `src/submit/mask_cleanup.py`（刪落在黑色區域的框、去重、補沒被蓋住的模組；到這裡是 #57 `mc.json`）
   8. `src/submit/mask_cleanup.py --clip --clip-black-eo 50 --clip-black-ir 15 --clip-min 0.001 --no-remove --no-fill --no-dedupe`（裁框；到這裡是 #62 `ce50.json`）
-  9. `src/submit/mask_cleanup.py --grow 0.03 --no-remove --no-fill --no-dedupe`（擴框；到這裡是 #63 `gw.json`）
+  9. `src/submit/mask_cleanup.py --grow 0.03 --grow-min 0.003 --no-remove --no-fill --no-dedupe`（擴框；到這裡是 #67 `gm3.json`）
   10. 用短檔名上傳。
 - **下一步**：
-  1. B：12/01 10:00 Private 開放後上傳 `gw.json`；之後只上傳 Public 上確定比它好的版本（最終成績看最後一次）。
-  2. B：Public 如果還能上傳，繼續試擴框的細節：`--grow-black 30`（外側多擴到 JPEG 邊緣）、`--grow-min 0.003`（小幅的也擴）。
-  3. A：從乾淨的 `git clone` 照最終流程重現一次（含官方 baseline），確認和 `gw.json` 完全相同。
+  1. B：Private 上傳 `gm3.json`；之後只上傳 Public 上確定比它好的版本（最終成績看最後一次）。
+  2. B（12/02 Public）：`--grow-min 0`（所有能擴的都擴）、再加擴完再裁。
+  3. A：從乾淨的 `git clone` 照最終流程重現一次（含官方 baseline），確認和 `gm3.json` 完全相同。
 
 | 編號 | 本地 | Public | 差距最大的地方 | 原因 |
 |---|---|---|---|---|
