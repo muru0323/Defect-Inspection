@@ -1,200 +1,203 @@
-# 太陽能模組瑕疵定位與根因分析競賽
+# 太陽能板瑕疵檢測與根因分析（AI CUP 2026）
 
-兩人小組的競賽程式庫。目標是對太陽能模組的可見光（EO）與熱紅外線（IR）影像，同時輸出**每片模組的多邊形與類別**，以及**異常模組的根因文字說明**。
+對成對的無人機可見光（EO）與熱影像（IR）做太陽能模組的實例分割，並為每一片有瑕疵的模組產生一句繁體中文根因說明。
 
-## 評分方式
+**最終成績：Private 0.8243（第 86 名／368 隊），Public 0.84976（第 118 名／362 隊）。**
+最終提交檔可以用本 repository 的程式逐位元組重現（見[可重現性](#可重現性)）。
 
-| 指標 | 權重 | 說明 |
-|---|---|---|
-| 瑕疵定位 F1(TIoU) | 70% | 預測多邊形與 Ground Truth 的重疊程度；漏檢、重複偵測、多餘偵測都會扣分；正常模組也計分 |
-| 根因文字 F1(TEXT) | 30% | BERTScore F1；只對完成配對的異常區域計分 |
+## 任務
 
-類別：`solar_panel`（正常模組）、`crack`（破損／裂痕，EO）、`hotspot`（熱斑，IR）。
-
-計分細節以主辦單位公布的 evaluation kit 為準。
-
-## 分工
-
-| 角色 | 主要工作 | 固定職責 |
-|---|---|---|
-| A：定位模型 | 驗證集切分、實例分割模型的選型與訓練、資料增強、集成 | 管實驗紀錄 |
-| B：資料、評測、文字 | 資料分析、本地評測、後處理、根因文字、提交 | 管程式庫與提交 |
-
-每週同步一次：A 交出新模型的預測檔，B 跑評測並回報各類別、各模態的分數。
-
-## 重要日期
-
-| 日期 | 事件 |
+| | |
 |---|---|
-| 10/18（日） | 內部目標：A 交出第一版 baseline 預測檔（最晚 10/25） |
-| 10/25（日） | 內部目標：根因文字第一版有分數 |
-| 11/8（日） | 內部目標：端到端流程可一鍵重跑 |
-| 11/16（一）23:59:59 | 報名截止 |
-| 11/22（日） | 內部目標：選出最終版本的候選 |
-| 11/29（日） | 內部目標：凍結最終模型與後處理參數 |
-| 12/3（四） | 內部目標：完成最終提交 |
-| **12/4（五）23:59:59** | **結果提交截止** |
-| 12/9（三） | 公布 Private Leaderboard |
-| 12/9–12/16 | 報告與程式碼上傳期間（指定隊伍） |
+| 輸入 | 1,046 個訓練場景與 696 個測試場景；每個場景有一張 EO 影像（1920×1080）和一張 IR 影像（640×512），以檔名配對，沒有像素對位 |
+| 輸出 | 每片模組一個多邊形，類別為 `solar_panel`、`crack`（EO）或 `hotspot`（IR）；`crack` 和 `hotspot` 另需一句根因說明 |
+| 評分 | 0.7 × F1_TIoU（多邊形重疊程度，三個類別平均）＋ 0.3 × F1_TEXT（根因文字的 BERTScore，只計算配對成功的瑕疵） |
 
-完整的逐週分工見分工表（放在雲端硬碟）。
+瑕疵很少：每張影像約有 25 片模組，其中只有 1～2% 有瑕疵
+（EO：正常 29,553 片／裂痕 352 片；IR：正常 26,257 片／熱斑 444 片）。
 
-## 資料
+## 方法
 
-### 資料夾結構
+最終流程分成三部分：分割模型、建立在分割結果上的熱斑規則，以及利用測試影像製作方式的後處理。
 
-```
-data/
-├── make_submission.py        官方提交檔工具（產生範本、檢查格式）
-├── sample_submission.json    官方提交格式範例
-├── train/
-│   ├── EO/   image/*.jpg   label/*.json    1,046 張，1920×1080
-│   └── IR/   image/*.jpg   label/*.json    1,046 張，640×512
-└── test/
-    ├── EO/   image/*.jpg                   696 張
-    └── IR/   image/*.jpg                   696 張
-```
+**1. 分割。** 每個模態各一個 YOLO11s-seg 模型（EO imgsz 1280、IR imgsz 640，50 個 epoch，seed 0），
+以場景為單位切分訓練集與驗證集（`splits/split_v1.json`）。
 
-- **EO 和 IR 以檔名配對**：`train_0001` 的 EO 和 IR 是同一個場景。標註裡沒有場景編號欄位。
-- 兩種模態**沒有像素對齊**，座標各自以自己的影像為準。
-- 標註是 Labelme 格式，每個多邊形另有 `reason` 欄位（只有異常有值）。
+**2. 測試集的域偏移。** 696 張測試 IR 影像中有 200 張是偽彩色，而訓練影像全部是灰階
+（`src/data/check_ir_palette.py`）。推論前先把它們轉成灰階，分數從 0.6788 提升到 0.7308。
+IR 推論尺寸從 640 改為 1280，hotspot F1 從 0.094 提升到 0.247。
 
-### 資料重點（2026/10/12 統計）
+**3. 熱斑判定。** 分割模型很會找模組，但很不會找熱斑，所以逐片模組重新判定是否為熱斑：
+- 以模組切圖訓練的 YOLO11s-cls 分類器（`src/hotcls/`），套用在偽彩色影像的模組上；
+- 殘差亮點規則（`src/hotcls/spot2.py`）：每片模組縮放、扣除亮度平面後，和同張影像所有模組的中位數
+  （「典型」模組）比較；殘差中有強烈亮點的模組升為熱斑，亮點太弱的則降為正常。
+  這是單一改動中提升最多的一項（hotspot F1 0.380 → 0.478）。
 
-- **異常是整片模組直接標成 `crack` 或 `hotspot`**（EO 99.7%、IR 100%），不是模組裡的小區域。任務等於「三類的實例分割」，每片模組只標一次。
-- **類別極度不平衡**：每張圖平均約 25–28 片模組，異常只佔 1–2%。
-  - EO：`solar_panel` 29,553、`crack` 352（258 張影像有）
-  - IR：`solar_panel` 26,257、`hotspot` 444（428 張影像有）
-- **模組大小差很多**：正常模組面積中位數只佔影像 0.3–0.5%，異常模組中位數 5–6%。異常多出現在近拍影像，要小心模型學到「大的就是異常」。
-- **多邊形幾乎都是四邊形**（頂點數中位數 4，最多 8）。
-- **IR 有 18% 的 `solar_panel` 是半自動標註**（`flags.auto_label = true`，分布在 210 張影像），可能比較不準；異常全是人工標的。
-- **跨模態關聯很強**：EO 有裂痕的 258 個場景中，214 個的 IR 也有熱斑。
+**4. 根因文字。** 訓練集的根因句子可以依「同場景的另一個模態是否也有瑕疵」分成幾組，
+因此使用四句模板（`configs/reason_templates.json`）。
+若熱斑呈條帶狀、且配對的 EO 影像沒有裂痕，就改用旁路二極體的句子
+（`src/text/diode_reasons.py`），F1_TEXT 因此從 0.923 提升到 1.0。
 
-### 根因文字（繁體中文）
+**5. 塗黑背景後處理。** 測試影像中，標準答案多邊形以外的區域都被塗黑，相鄰模組之間也以黑線分隔。
+`src/submit/mask_cleanup.py` 與 `src/submit/snap_components.py` 利用這一點：刪除落在黑色區域的框、
+補上未被覆蓋的模組大小區塊、把框裁到非黑色像素範圍內、把框擴展到附近未覆蓋的像素，
+最後以框所在的非黑色連通區塊的凸包取代該框。
 
-共 129 種不重複的句子，但語意只有少數幾類，且由「同場景另一個模態有沒有異常」決定：
+### 分數演進（Public）
 
-| 組別 | 筆數 | 根因在講什麼 |
+| 步驟 | 提交 | 分數 |
 |---|---|---|
-| EO 裂痕，IR 也有熱斑 | 308 | 結構破裂，傷到導電路徑 |
-| EO 裂痕，IR 沒有熱斑 | 44 | 只是表面局部破損、外力撞擊 |
-| IR 熱斑，EO 有裂痕 | 215 | 破裂導致電阻上升而發熱 |
-| IR 熱斑，EO 沒裂痕 | 約 190 | 內部隱裂或電性異常 |
-| IR 熱斑，EO 沒裂痕 | 約 40 | 旁路二極體導通、電池串異常（即「串列不發電」） |
+| YOLO11s-seg 基線 | #2 | 0.6569 |
+| 去除重複框 | #3 | 0.6788 |
+| 偽彩色 IR 轉灰階、熱斑優先 | #6、#9 | 0.7308 → 0.7496 |
+| IR 以 1280 推論，保留 #9 的熱斑以維持文字分數 | #19 | 0.7604 |
+| 熱斑分類器 | #22 | 0.7624 |
+| 亮點規則 v1、旁路二極體句子 | #31、#32 | 0.7843 → 0.8073 |
+| 殘差亮點規則 v2 | #43 | 0.8406 |
+| 官方 baseline 的灰階熱斑、補漏框 | #51、#54 | 0.8410 → 0.8416 |
+| 塗黑背景清理、裁框、擴框 | #57、#62、#68 | 0.84166 → 0.8449 → 0.84950 |
+| 框對齊非黑色連通區塊（最終版） | #72 | **0.84976** |
 
-## 提交格式
+最終 Public 細項：F1_TIoU 0.7854、F1_TEXT 1.0；各類別 F1：solar_panel 0.9282、crack 0.9444、hotspot 0.4835。
 
-一個 JSON 檔，以測試影像路徑為 key：
+### 沒有效果的方法
 
-```json
-{
-  "test/EO/image/test_001.jpg": [
-    {"label": "solar_panel", "points": [[120.5, 88.0], [340.2, 85.1], [345.0, 300.7], [118.9, 305.2]]},
-    {"label": "crack", "points": [[...]], "reason": "模組板結構破裂，電流路徑的完整性受到破壞。"}
-  ],
-  "test/IR/image/test_001.jpg": []
-}
-```
+IR 以 1280 重新訓練、翻轉測試時增強（TTA）、整片模組亮度規則與偏熱模組規則、殘差 CNN 分類器、
+以 BERTScore 對照訓練句子挑選根因句子、官方 baseline 的偽彩色熱斑與 EO 裂痕，以及用 EO 裂痕推測 IR 熱斑。
+每一項都保留在 commit 歷史中，並附上否決它的 Public 結果。
 
-- `label`：`solar_panel` / `hotspot` / `crack`
-- `points`：3–100 個 `[x, y]`，像素座標，原點在左上角
-- `reason`：`hotspot` 和 `crack` 必填（最多 500 字），留空該筆文字 0 分
-- **沒有信心分數欄位**：所有送出的物件都算進 Precision 分母，門檻要自己先篩好
-- 沒偵測到東西的影像給空陣列 `[]`
-
-### 預測檔格式（A 交給 B）
-
-沿用提交格式，每個物件多一個 `score`。驗證集和測試集各一份：
-
-```json
-{
-  "test/IR/image/test_001.jpg": [
-    {"label": "hotspot", "points": [[62.0, 96.0], [104.0, 95.0], [105.0, 138.0], [61.0, 139.0]], "score": 0.87}
-  ]
-}
-```
-
-B 接手後：依 `score` 篩選與去重 → 簡化成四邊形 → 補上 `reason` → 拿掉 `score` → 用 `make_submission.py --check` 檢查。
-
-## 程式庫結構
+## Repository 結構
 
 ```
 .
-├── data/        競賽資料（不上傳）
-├── weights/     模型權重（不上傳）
-├── outputs/     統計表、預測檔、提交檔（不上傳）
-├── src/
-│   ├── data/    讀標註、資料統計
-│   ├── text/    根因文字
-│   └── eval/    本地評測
-├── configs/     訓練與推論的設定檔
-├── splits/      訓練／驗證切分檔（A 負責）
-└── docs/        提交紀錄、實驗紀錄
+├── configs/        # 根因句子模板（reason_templates.json）與試過的候選句
+├── docs/           # experiments.md 實驗紀錄、submissions.md 每次提交的設定與 Public 分數
+├── official/       # 主辦單位的提交檔工具與格式範例
+├── splits/         # 以場景為單位的訓練／驗證切分
+└── src/
+    ├── data/       # 資料集統計、驗證集切分、IR 色板判定
+    ├── baseline/   # YOLO11s-seg 訓練與推論
+    ├── hotcls/     # 熱斑分類器與亮點規則
+    ├── text/       # 根因句子
+    ├── submit/     # 產生提交檔與塗黑背景後處理
+    └── eval/       # 本地評測與診斷
 ```
 
-`data/`、`weights/`、`outputs/` 已列在 `.gitignore`。
+不在 repository 中：`data/`（競賽資料）、`weights/`、`outputs/`、`runs/`。
 
-## 大檔案放哪裡
+每一次提交的指令、參數與 Public 細項都記錄在 `docs/submissions.md`，
+沒有採用的實驗與原因記錄在 `docs/experiments.md`。
 
-資料集、權重、預測檔和提交檔都放雲端硬碟，不放 GitHub。
+## 重現最終提交檔
 
-- 雲端硬碟共用資料夾：[（點我快點我）](https://drive.google.com/drive/folders/19UdfPJsuV3jzB2cCdgXl2oVj2Jhde23X?usp=drive_link)
+### 1. 環境
 
-權重和提交檔的檔名請帶上日期和 commit 編號，例如 `1018_a3f9c2_baseline.pth`。
+```bash
+python3.13 -m venv venv && source venv/bin/activate
+pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+pip install ultralytics==8.4.184 opencv-python==5.0.0.93 numpy==2.5.2 pillow==12.3.0 shapely==2.2.0
+```
 
-## 開始使用
+原始環境：Python 3.13.5、PyTorch 2.11.0 + CUDA 12.8、Ultralytics 8.4.184、OpenCV 5.0.0、
+NumPy 2.5.2、RTX 5090（驅動 580.95.05）。
+RTX 50 系列 GPU 需要以 CUDA 12.8 編譯的 PyTorch，所以 PyTorch 要從上面的套件來源安裝。
 
-1. 取得程式庫：
+### 2. 資料
 
-   ```powershell
-   git clone （貼上程式庫網址）
-   cd （程式庫名稱）
-   ```
+向主辦單位下載競賽資料，解壓縮到 `data/`
+（`data/train/{EO,IR}/{image,label}`、`data/test/{EO,IR}/image`）。所有指令都在 repository 根目錄執行。
 
-2. 從主辦單位下載資料，解壓縮到 `data/`，結構要和上面一致。
+### 3. 訓練
 
-3. 安裝環境：（待補：Python 版本與套件清單）
+```bash
+python src/baseline/labelme_to_yolo.py --split splits/split_v1.json
+# EO 分割模型（GPU 記憶體不足時改 batch=4）
+yolo segment train model=yolo11s-seg.pt data=outputs/yolo/EO/data.yaml \
+    epochs=50 imgsz=1280 batch=8 seed=0 deterministic=True project=$PWD/runs name=eo_baseline
+# IR 分割模型
+yolo segment train model=yolo11s-seg.pt data=outputs/yolo/IR/data.yaml \
+    epochs=50 imgsz=640 batch=16 seed=0 deterministic=True project=$PWD/runs name=ir_baseline
+# 熱斑分類器
+python src/hotcls/make_crops.py
+yolo classify train model=yolo11s-cls.pt data=$PWD/outputs/hotcls_data \
+    epochs=30 batch=64 imgsz=128 optimizer=AdamW lr0=0.001667 warmup_bias_lr=0.0 \
+    flipud=0.5 erasing=0.0 seed=0 deterministic=True project=$PWD/runs name=hotcls_v1
+```
 
-4. 產生資料統計與根因清單（輸出到 `outputs/`）：
+`project` 要用絕對路徑（`$PWD/runs`），否則 Ultralytics 8.4 會把結果放到全域的 `runs_dir` 底下。
+三個模型的最終權重都是 `runs/<name>/weights/best.pt`。
 
-   ```powershell
-   python src\data\build_annotation_table.py
-   python src\text\list_reasons.py
-   ```
+以下指令以 `EO_W`、`IR_W`、`CLS_W` 代表三個權重檔。
 
-## 工作約定
+### 4. 測試集預測
 
-**Git**
+```bash
+python src/data/check_ir_palette.py --out outputs/ir_palette.csv
+python src/baseline/predict_yolo.py --set test --ir-gray --eo-weights $EO_W --ir-weights $IR_W \
+    --out outputs/pred_ir640.json
+python src/baseline/predict_yolo.py --set test --ir-gray --imgsz-ir 1280 --eo-weights $EO_W --ir-weights $IR_W \
+    --out outputs/pred_ir1280.json
+```
 
-- 開工前先 `git pull`，做完一個段落就 commit 並 push。
-- commit 訊息格式：`日期_次數角色 做了什麼`，例如 `1012_1B 新增讀標註與統計腳本`。
-- 兩人盡量各改各的檔案，減少衝突。
+### 5. 基礎提交檔
 
-**驗證集**
+`sub14`（IR 以 1280 推論）是後續步驟的起點；`sub09`（IR 以 640 推論）只在第 6 步提供額外的灰階熱斑。
 
-- 全隊只用一份切分檔，放在 `splits/`，定案後不再更動。
-- 以場景（檔名）為單位切分，同場景的 EO 和 IR 必須在同一邊。
-- 連號的影像可能拍到同一排模組，切分時要避免拆到兩邊。
+```bash
+POST="--thr solar_panel=0.3 crack=0.25 hotspot=0.15 --priority hotspot"
+python src/submit/make_submission_file.py --pred outputs/pred_ir640.json  --out outputs/sub09.json $POST
+python src/submit/make_submission_file.py --pred outputs/pred_ir1280.json --out outputs/sub14.json $POST
+```
 
-**可重現性**
+### 6. 熱斑判定與根因文字（#43）
 
-- 每次訓練固定亂數種子，並把設定檔存進 `configs/`。
-- 每次實驗在 `docs/` 記下設定與驗證分數（A 負責）。
+```bash
+python src/hotcls/apply_hotcls.py --sub outputs/sub14.json --model $CLS_W --thr 0.5 --only color --out outputs/s1.json
+python src/hotcls/spot2.py        --sub outputs/s1.json --promote 250 --demote 200 --out outputs/s2.json
+python src/submit/add_hotspots.py --base outputs/s2.json --donor outputs/sub09.json --dedupe --only gray --out outputs/s3.json
+python src/text/diode_reasons.py  --sub outputs/s3.json --thr-gray 35 --thr-color 999 \
+    --sentence "推測旁路二極體處於導通狀態，造成該電池串電流繞流而發熱。" --out outputs/s4.json
+```
 
-## 提交規則
+### 7. 官方 baseline 的熱斑與補漏框（#54）
 
-- 最終成績取**截止前最後一次有效提交**，不是歷史最高分。
-- 每天最多提交 3 次，Public 和 Private 共用額度。
-- 所有提交由 B 統一上傳，並記錄在 `docs/submissions.md`。
-- 如果當天傳了實驗版本，要留 1 次額度把最佳版本重傳一次蓋回去。
-- 11/30 起，每次上傳前兩人先確認版本。
-- 選最終版本時以本地驗證分數為主，Public 分數只當作確認。
+`outputs/baseline_sub.json` 是主辦單位官方 baseline（PRB-FPN 偵測器，輸入 1280，輸出矩形框；
+根因文字由 Qwen2.5-0.5B 產生）的輸出。baseline 的偵測器採用 GPL-3.0 授權，沒有放進本 repository，
+需要在它自己的 Python 3.12 環境中執行（約 3 分鐘）：
 
-## 待確認事項
+```bash
+python pipeline.py all --reason-model weights/qwen_reason \
+    --train-root <本 repo>/data/train --test-root <本 repo>/data/test
+```
 
-- [ ] 完成報名與組隊
-- [ ] 找到官方的 `test_images.csv`（`make_submission.py` 需要它）
-- [ ] 定位分數如何跨類別整合：所有物件混在一起算，還是三類分開算再平均
-- [ ] evaluation kit 是否已公布；配對方式、BERTScore 的模型
-- [ ] 外部資源規定：預訓練權重、外部資料集、商用 API 能不能用
-- [ ] 提交檔的格式與欄位定義
+再把它產生的 `outputs/submission.json` 複製成本 repository 的 `outputs/baseline_sub.json`。
+我們只取其中的灰階熱斑與 solar_panel 框；它的偽彩色熱斑（#56）與 EO 裂痕（#59）都會降分，沒有採用。
+
+```bash
+python src/submit/add_hotspots.py --base outputs/s4.json --donor outputs/baseline_sub.json --dedupe --relabel --only gray --out outputs/s5.json
+python src/submit/fill_panels.py  --base outputs/s5.json --donor outputs/baseline_sub.json --out outputs/s6.json
+```
+
+### 8. 塗黑背景後處理（#72）
+
+```bash
+python src/submit/mask_cleanup.py --sub outputs/s6.json --out outputs/s7.json        # 刪框、去重、補框
+python src/submit/mask_cleanup.py --sub outputs/s7.json --out outputs/s8.json \
+    --clip --clip-black-eo 50 --clip-black-ir 15 --clip-min 0.001 --no-remove --no-fill --no-dedupe
+python src/submit/mask_cleanup.py --sub outputs/s8.json --out outputs/s9.json \
+    --grow 0.03 --grow-min 0 --no-remove --no-fill --no-dedupe
+python src/submit/snap_components.py --sub outputs/s9.json --out outputs/submission.json --black-ir 30
+```
+
+## 可重現性
+
+我們在另一台不同於原始實驗的機器上重新執行整條流程，並和比賽期間提交的檔案比對：
+
+- 以原始權重產生的測試集預測、每一個中間提交檔（#9、#14、#22、#43、#51、#54、#57、#62、#68）
+  以及最終提交檔 #72，都和原檔**逐位元組相同**（`sn.json` 的 SHA-256 為 `bda87fed…0e590`）。
+- 重新訓練的模型和原始模型非常接近：驗證集 mask mAP50-95 為 EO 0.9073（原始 0.9071）、
+  IR 0.7919（原始 0.7930）；熱斑分類器驗證 F1 為 0.995（原始 0.989）。
+
+## 團隊貢獻
+
+兩人團隊。[molinvv](https://github.com/molinvv)負責驗證集切分、EO 與 IR 分割模型的訓練與推論、IR 色板與推論尺寸的實驗，以及賽後的流程重現及報告撰寫；隊友 [muru0323](https://github.com/muru0323) 負責資料分析、評測、熱斑規則、根因文字、後處理與提交。
